@@ -5,6 +5,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.net.VpnService
+import android.app.Activity
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
@@ -22,6 +25,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var ping: TextView
     private lateinit var metrics: TextView
     private lateinit var dns: TextView
+    private lateinit var vpnStatus: TextView
     private lateinit var testButton: Button
     private val bg = Color.rgb(8, 13, 25)
     private val panel = Color.rgb(18, 27, 45)
@@ -104,20 +108,20 @@ class MainActivity : ComponentActivity() {
         page.addView(overlayCard)
         page.addView(space(18))
 
-        page.addView(sectionTitle("VPN QUICK ACCESS"))
+        page.addView(sectionTitle("LOCAL VPN"))
         page.addView(space(10))
         val vpnCard = card(panel, 18).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
-        vpnCard.addView(label("Cloudflare WARP", 16f, white, true, Gravity.START))
+        vpnCard.addView(label("On-device traffic forwarding", 16f, white, true, Gravity.START))
         vpnCard.addView(space(5))
-        vpnCard.addView(label("Open the official WARP app to manage its VPN connection. This build does not contain an embedded WARP tunnel.", 12f, muted, false, Gravity.START))
-        val warpButton = actionButton("OPEN OFFICIAL WARP", Color.rgb(87, 111, 219))
-        warpButton.setOnClickListener {
-            val pkg = "com.cloudflare.onedotonedotonedotone"
-            val launch = packageManager.getLaunchIntentForPackage(pkg)
-            if (launch != null) startActivity(launch)
-            else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)))
-        }
-        vpnCard.addView(space(14)); vpnCard.addView(warpButton)
+        vpnCard.addView(label("Routes device traffic through MARUF's local TUN engine and a protected direct Internet connection. No remote VPN server or IP masking.", 12f, muted, false, Gravity.START))
+        vpnStatus = label("VPN OFF · Ready", 12f, muted, true, Gravity.START)
+        vpnCard.addView(space(10)); vpnCard.addView(vpnStatus)
+        val vpnStart = actionButton("CONNECT LOCAL VPN", Color.rgb(34, 157, 122))
+        vpnStart.setOnClickListener { requestLocalVpn() }
+        val vpnStop = actionButton("DISCONNECT VPN", Color.rgb(173, 72, 82))
+        vpnStop.setOnClickListener { stopLocalVpn() }
+        vpnCard.addView(space(12)); vpnCard.addView(vpnStart)
+        vpnCard.addView(space(8)); vpnCard.addView(vpnStop)
         page.addView(vpnCard)
         page.addView(space(18))
 
@@ -137,6 +141,39 @@ class MainActivity : ComponentActivity() {
         page.addView(label("Diagnostics only · No packet blocking · No game traffic modification", 11f, muted, false, Gravity.START))
         setContentView(scroll)
     }
+
+    private fun requestLocalVpn() {
+        val prepare = VpnService.prepare(this)
+        if (prepare != null) startActivityForResult(prepare, VPN_PERMISSION_REQUEST)
+        else startLocalVpnService()
+    }
+
+    private fun startLocalVpnService() {
+        val intent = Intent(this, LocalVpnService::class.java).setAction(LocalVpnService.ACTION_START)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        vpnStatus.text = "VPN STARTING · Local forwarding engine"
+        vpnStatus.setTextColor(blue)
+    }
+
+    private fun stopLocalVpn() {
+        startService(Intent(this, LocalVpnService::class.java).setAction(LocalVpnService.ACTION_STOP))
+        vpnStatus.text = "VPN OFF · Disconnected"
+        vpnStatus.setTextColor(muted)
+    }
+
+    @Deprecated("Deprecated by Android; retained for broad device compatibility")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VPN_PERMISSION_REQUEST) {
+            if (resultCode == Activity.RESULT_OK) startLocalVpnService()
+            else {
+                vpnStatus.text = "VPN permission denied"
+                vpnStatus.setTextColor(Color.RED)
+            }
+        }
+    }
+
+    companion object { private const val VPN_PERMISSION_REQUEST = 9021 }
 
     private fun enableFloatingButton() {
         if (!Settings.canDrawOverlays(this)) {
