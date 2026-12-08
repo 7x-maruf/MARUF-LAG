@@ -64,12 +64,23 @@ class LocalVpnService : VpnService() {
         Thread {
             try {
                 val cm = getSystemService(ConnectivityManager::class.java)
-                val upstream = cm.allNetworks.firstOrNull { network ->
-                    val caps = cm.getNetworkCapabilities(network)
-                    caps != null &&
-                        caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                        !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
-                } ?: throw IllegalStateException("No underlying Internet network")
+                val active = cm.activeNetwork
+                val activeCaps = active?.let { cm.getNetworkCapabilities(it) }
+                val upstream = if (
+                    active != null &&
+                    activeCaps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                    activeCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN).not()
+                ) {
+                    active
+                } else {
+                    cm.allNetworks.firstOrNull { network ->
+                        val caps = cm.getNetworkCapabilities(network)
+                        caps != null &&
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                            !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                    } ?: throw IllegalStateException("No validated underlying Internet network")
+                }
                 if (stopping.get()) return@Thread
                 if (!cm.bindProcessToNetwork(upstream)) {
                     throw IllegalStateException("Cannot bind direct Internet network")
