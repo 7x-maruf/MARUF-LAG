@@ -14,14 +14,14 @@ class DirectSocks5Proxy(private val vpn: VpnService, private val port: Int = 108
 
     fun start() {
         if (!alive.compareAndSet(false, true)) return
+        server = ServerSocket(port, 64, InetAddress.getByName("127.0.0.1"))
         pool.execute {
             try {
-                server = ServerSocket(port, 64, InetAddress.getByName("127.0.0.1"))
                 while (alive.get()) {
                     val client = server!!.accept()
                     pool.execute { handle(client) }
                 }
-            } catch (_: Exception) { stop() }
+            } catch (_: Exception) { if (alive.get()) stop() }
         }
     }
 
