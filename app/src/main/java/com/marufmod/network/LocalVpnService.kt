@@ -1,0 +1,97 @@
+package com.marufmod.network
+
+import android.app.*
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+class LocalVpnService : VpnService() {
+    private var tun: ParcelFileDescriptor? = null
+    private var proxy: DirectSocks5Proxy? = null
+    private val stopping = AtomicBoolean(false)
+    @Volatile private var tunnelStarted = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) { stopTunnel(); return START_NOT_STICKY }
+        if (tunnelStarted) return START_STICKY
+        startNotification()
+        startTunnel()
+        return START_STICKY
+    }
+
+    private fun startNotification() {
+        val channel = "maruf_local_vpn"
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(channel, "MARUF Local VPN", NotificationManager.IMPORTANCE_LOW))
+        }
+        val stop = PendingIntent.getService(this, 1, Intent(this, LocalVpnService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = NotificationCompat.Builder(this, channel)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("MARUF Local VPN")
+            .setContentText("Routing device traffic through the local forwarding engine")
+            .setOngoing(true).addAction(0, "Stop VPN", stop).build()
+        startForeground(71, notification)
+    }
+
+    private fun startTunnel() {
+        Thread {
+            try {
+                val builder = Builder().setSession("MARUF Local VPN")
+                    .setMtu(1500)
+                    .addAddress("198.18.0.1", 32)
+                    .addDnsServer("1.1.1.1")
+                    .addRoute("0.0.0.0", 0)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
+                        .forEach { builder.excludeRoute(android.net.IpPrefix(it)) }
+                }
+                tun = builder.establish() ?: throw IllegalStateException("VPN permission was not granted")
+                proxy = DirectSocks5Proxy(this).also { it.start() }
+                val cfg = File(cacheDir, "hev-local.yml")
+                cfg.writeText("""
+tunnel:
+  mtu: 1500
+  ipv4: 198.18.0.2
+  icmp: 'reply'
+socks5:
+  address: 127.0.0.1
+  port: 10808
+  udp: 'udp'
+misc:
+  log-level: warn
+""".trimIndent())
+                val fd = tun!!.fd
+                tunnelStarted = TProxyService.TProxyStartService(cfg.absolutePath, fd)
+                if (!tunnelStarted) throw IllegalStateException("TUN forwarding engine failed to start")
+            } catch (e: Exception) {
+                stopping.set(true)
+                stopTunnel()
+            }
+        }.start()
+    }
+
+    private fun stopTunnel() {
+        if (!stopping.compareAndSet(false, true) && !tunnelStarted) return
+        runCatching { if (TProxyService.TProxyIsRunning()) TProxyService.TProxyStopService() }
+        tunnelStarted = false
+        proxy?.stop(); proxy = null
+        runCatching { tun?.close() }; tun = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun onRevoke() { stopTunnel(); super.onRevoke() }
+    override fun onDestroy() { stopTunnel(); super.onDestroy() }
+    override fun onBind(intent: Intent?) = super.onBind(intent)
+
+    companion object {
+        const val ACTION_START = "com.marufmod.network.VPN_START"
+        const val ACTION_STOP = "com.marufmod.network.VPN_STOP"
+    }
+}
