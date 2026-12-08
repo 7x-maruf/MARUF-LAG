@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +38,8 @@ class LocalVpnService : VpnService() {
             .setContentTitle("MARUF Local VPN")
             .setContentText("Routing device traffic through the local forwarding engine")
             .setOngoing(true).addAction(0, "Stop VPN", stop).build()
-        startForeground(71, notification)
+        if (Build.VERSION.SDK_INT >= 34) startForeground(71, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        else startForeground(71, notification)
     }
 
     private fun startTunnel() {
@@ -75,8 +77,7 @@ misc:
                 val fd = tun!!.fd
                 tunnelStarted = TProxyService.TProxyStartService(cfg.absolutePath, fd)
                 if (!tunnelStarted) throw IllegalStateException("TUN forwarding engine failed to start")
-            } catch (e: Exception) {
-                stopping.set(true)
+            } catch (e: Throwable) {
                 stopTunnel()
             }
         }.start()
@@ -88,7 +89,7 @@ misc:
         tunnelStarted = false
         proxy?.stop(); proxy = null
         runCatching { tun?.close() }; tun = null
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
         stopSelf()
     }
 
