@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import hev.htproxy.TProxyService
 
 class LocalVpnService : VpnService() {
     private var tun: ParcelFileDescriptor? = null
@@ -40,15 +41,19 @@ class LocalVpnService : VpnService() {
     }
 
     private fun startTunnel() {
+        stopping.set(false)
         Thread {
             try {
                 val builder = Builder().setSession("MARUF Local VPN")
                     .setMtu(1500)
                     .addAddress("198.18.0.1", 32)
+                    .addAddress("fc00::1", 128)
                     .addDnsServer("1.1.1.1")
+                    .addDnsServer("2606:4700:4700::1111")
                     .addRoute("0.0.0.0", 0)
+                    .addRoute("::", 0)
                 if (Build.VERSION.SDK_INT >= 33) {
-                    listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
+                    listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10")
                         .forEach { builder.excludeRoute(android.net.IpPrefix(it)) }
                 }
                 tun = builder.establish() ?: throw IllegalStateException("VPN permission was not granted")
@@ -58,6 +63,7 @@ class LocalVpnService : VpnService() {
 tunnel:
   mtu: 1500
   ipv4: 198.18.0.2
+  ipv6: 'fc00::2'
   icmp: 'reply'
 socks5:
   address: 127.0.0.1
@@ -77,7 +83,7 @@ misc:
     }
 
     private fun stopTunnel() {
-        if (!stopping.compareAndSet(false, true) && !tunnelStarted) return
+        if (stopping.getAndSet(true) && !tunnelStarted && tun == null) return
         runCatching { if (TProxyService.TProxyIsRunning()) TProxyService.TProxyStopService() }
         tunnelStarted = false
         proxy?.stop(); proxy = null
