@@ -3,6 +3,8 @@ package com.marufmod.network
 import android.app.*
 import android.content.Intent
 import android.net.VpnService
+import android.net.ConnectivityManager
+import android.net.Network
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.content.pm.ServiceInfo
@@ -46,6 +48,13 @@ class LocalVpnService : VpnService() {
         stopping.set(false)
         Thread {
             try {
+                val cm = getSystemService(ConnectivityManager::class.java)
+                val upstream = cm.allNetworks.firstOrNull { network ->
+                    val caps = cm.getNetworkCapabilities(network)
+                    caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                } ?: throw IllegalStateException("No underlying Internet network")
+                if (!cm.bindProcessToNetwork(upstream)) throw IllegalStateException("Cannot bind direct Internet network")
                 val builder = Builder().setSession("MARUF Local VPN")
                     .setMtu(1500)
                     .addAddress("198.18.0.1", 32)
@@ -88,6 +97,7 @@ misc:
         runCatching { if (TProxyService.TProxyIsRunning()) TProxyService.TProxyStopService() }
         tunnelStarted = false
         proxy?.stop(); proxy = null
+        runCatching { getSystemService(ConnectivityManager::class.java).bindProcessToNetwork(null) }
         runCatching { tun?.close() }; tun = null
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else stopForeground(true)
         stopSelf()
