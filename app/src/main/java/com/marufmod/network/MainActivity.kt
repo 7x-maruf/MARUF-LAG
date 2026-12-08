@@ -159,6 +159,13 @@ class MainActivity : ComponentActivity() {
         val filter = android.content.IntentFilter(LocalVpnService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) { registerReceiver(vpnReceiver, filter, Context.RECEIVER_NOT_EXPORTED) } else { registerReceiver(vpnReceiver, filter) }
         refreshVpnStatus()
+        if (intent?.action == ACTION_FLOATING_VPN_START) requestLocalVpn()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == ACTION_FLOATING_VPN_START) requestLocalVpn()
     }
 
     private fun requestLocalVpn() {
@@ -210,7 +217,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    companion object { private const val VPN_PERMISSION_REQUEST = 9021 }
+    companion object {
+        private const val VPN_PERMISSION_REQUEST = 9021
+        const val ACTION_FLOATING_VPN_START = "com.marufmod.network.FLOATING_VPN_START"
+    }
 
     private fun toggleFloatingButton() {
         val prefs = getSharedPreferences("maruf_state", MODE_PRIVATE)
