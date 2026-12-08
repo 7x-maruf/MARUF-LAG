@@ -36,9 +36,9 @@ class MainActivity : ComponentActivity() {
     private val vpnReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.getStringExtra(LocalVpnService.EXTRA_STATE)) {
-                LocalVpnService.STATE_ON -> { vpnStatus.text = "VPN ON · Traffic forwarding active"; vpnStatus.setTextColor(green) }
-                LocalVpnService.STATE_OFF -> { vpnStatus.text = "VPN OFF · Disconnected"; vpnStatus.setTextColor(muted) }
-                LocalVpnService.STATE_ERROR -> { vpnStatus.text = "VPN ERROR · " + (intent.getStringExtra(LocalVpnService.EXTRA_MESSAGE) ?: "Start failed"); vpnStatus.setTextColor(Color.RED) }
+                LocalVpnService.STATE_ON -> { vpnStatus.text = "VPN ON · Traffic forwarding active"; vpnStatus.setTextColor(green); vpnStartButton.isEnabled = false; vpnStopButton.isEnabled = true }
+                LocalVpnService.STATE_OFF -> { vpnStatus.text = "VPN OFF · Disconnected"; vpnStatus.setTextColor(muted); vpnStartButton.isEnabled = true; vpnStopButton.isEnabled = false }
+                LocalVpnService.STATE_ERROR -> { vpnStatus.text = "VPN ERROR · " + (intent.getStringExtra(LocalVpnService.EXTRA_MESSAGE) ?: "Start failed"); vpnStatus.setTextColor(Color.RED); vpnStartButton.isEnabled = true; vpnStopButton.isEnabled = false }
                 LocalVpnService.STATE_STARTING -> { vpnStatus.text = "VPN STARTING · Initializing engine"; vpnStatus.setTextColor(blue) }
             }
         }
@@ -157,7 +157,7 @@ class MainActivity : ComponentActivity() {
         page.addView(label("Diagnostics only · No packet blocking · No game traffic modification", 11f, muted, false, Gravity.START))
         setContentView(scroll)
         val filter = android.content.IntentFilter(LocalVpnService.ACTION_STATUS)
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(vpnReceiver, filter)
+        if (Build.VERSION.SDK_INT >= 33) { registerReceiver(vpnReceiver, filter, Context.RECEIVER_NOT_EXPORTED) } else { registerReceiver(vpnReceiver, filter) }
         refreshVpnStatus()
     }
 
