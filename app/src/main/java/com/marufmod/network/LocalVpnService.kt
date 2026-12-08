@@ -68,8 +68,9 @@ class LocalVpnService : VpnService() {
                 val activeCaps = active?.let { cm.getNetworkCapabilities(it) }
                 val upstream = if (
                     active != null &&
-                    activeCaps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                    activeCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN).not()
+                    activeCaps != null &&
+                    activeCaps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !activeCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
                 ) {
                     active
                 } else {
