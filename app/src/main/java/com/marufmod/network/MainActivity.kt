@@ -194,10 +194,19 @@ class MainActivity : ComponentActivity() {
 
     companion object { private const val VPN_PERMISSION_REQUEST = 9021 }
 
-    private fun enableFloatingButton() {
-        if (!Settings.canDrawOverlays(this)) {
+    private fun toggleFloatingButton() {
+        val prefs = getSharedPreferences("maruf_state", MODE_PRIVATE)
+        if (prefs.getBoolean("floating_on", false)) {
+            stopService(Intent(this, FloatingDiagnosticService::class.java))
+            prefs.edit().putBoolean("floating_on", false).apply()
+            floatingButton.text = "ENABLE FLOATING BUTTON"
+        } else if (!Settings.canDrawOverlays(this)) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
-        } else startService(Intent(this, FloatingDiagnosticService::class.java))
+        } else {
+            startService(Intent(this, FloatingDiagnosticService::class.java))
+            prefs.edit().putBoolean("floating_on", true).apply()
+            floatingButton.text = "DISABLE FLOATING BUTTON"
+        }
     }
     private fun card(color: Int, radius: Int) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL; background = rounded(color, radius)
