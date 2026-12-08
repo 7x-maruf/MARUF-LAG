@@ -28,7 +28,7 @@ class DirectSocks5Proxy(private val vpn: VpnService, private val port: Int = 108
     private fun handle(s: Socket) {
         try {
             s.soTimeout = 15000
-            val input = DataInputStream(BufferedInputStream(s.getInputStream()))
+            val input = DataInputStream(s.getInputStream())
             val out = DataOutputStream(BufferedOutputStream(s.getOutputStream()))
             if (input.readUnsignedByte() != 5) return
             val n = input.readUnsignedByte()
@@ -77,6 +77,8 @@ class DirectSocks5Proxy(private val vpn: VpnService, private val port: Int = 108
             val p = relay.localPort
             out.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, (p ushr 8).toByte(), p.toByte())); out.flush()
             relay.soTimeout = 1000
+            var engineAddress: InetAddress? = null
+            var enginePort = -1
             val packet = ByteArray(65507)
             while (alive.get() && !client.isClosed && client.isConnected) {
                 try {
@@ -93,12 +95,15 @@ class DirectSocks5Proxy(private val vpn: VpnService, private val port: Int = 108
                             else -> continue
                         }
                         val dpPort = ((data[idx].toInt() and 255) shl 8) or (data[idx + 1].toInt() and 255)
+                        engineAddress = dp.address
+                        enginePort = dp.port
                         relay.send(DatagramPacket(data, idx + 2, data.size - idx - 2, target, dpPort))
                     } else {
                         val src = dp.address.address
                         val header = byteArrayOf(0, 0, 0, 1) + src + byteArrayOf((dp.port ushr 8).toByte(), dp.port.toByte())
                         val response = header + data
-                        val replyPacket = DatagramPacket(response, response.size, dp.address, dp.port)
+                        val ea = engineAddress ?: continue
+                        val replyPacket = DatagramPacket(response, response.size, ea, enginePort)
                         relay.send(replyPacket)
                     }
                 } catch (_: SocketTimeoutException) { }
