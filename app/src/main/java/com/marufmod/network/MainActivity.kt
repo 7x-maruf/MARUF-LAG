@@ -1,6 +1,5 @@
 package com.marufmod.network
 
-import android.app.Activity
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -8,11 +7,12 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
 import com.marufmod.network.net.NetworkDiagnostics
 import kotlinx.coroutines.launch
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var ping: TextView
     private lateinit var metrics: TextView
     private lateinit var dns: TextView
