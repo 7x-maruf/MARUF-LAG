@@ -115,9 +115,9 @@ class MainActivity : ComponentActivity() {
         page.addView(space(10))
 
         val overlayCard = card(panel, 18).apply { setPadding(dp(16), dp(16), dp(16), dp(16)) }
-        overlayCard.addView(label("Floating diagnostic", 16f, white, true, Gravity.START))
+        overlayCard.addView(label("Floating VPN switch", 16f, white, true, Gravity.START))
         overlayCard.addView(space(4))
-        overlayCard.addView(label("Drag the floating shortcut anywhere. Tap it to run a quick test.", 12f, muted, false, Gravity.START))
+        overlayCard.addView(label("Drag the button anywhere. Tap it in any app to turn VPN ON or OFF.", 12f, muted, false, Gravity.START))
         floatingButton = actionButton("ENABLE FLOATING BUTTON", Color.rgb(34, 157, 122))
         floatingButton.setOnClickListener { toggleFloatingButton() }
         overlayCard.addView(space(14)); overlayCard.addView(floatingButton)
