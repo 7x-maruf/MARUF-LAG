@@ -2,6 +2,9 @@ package com.marufmod.network
 
 import android.graphics.Typeface
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
 import android.widget.LinearLayout
@@ -55,6 +58,27 @@ class MainActivity : ComponentActivity() {
             setOnClickListener { runTest() }
         }
         page.addView(testButton)
+        page.addView(space(10))
+        page.addView(Button(this).apply {
+            text = "OPEN CLOUDFLARE WARP"
+            setOnClickListener {
+                val pkg = "com.cloudflare.onedotonedotonedotone"
+                val launch = packageManager.getLaunchIntentForPackage(pkg)
+                if (launch != null) startActivity(launch)
+                else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + pkg)))
+            }
+        })
+        page.addView(space(8))
+        page.addView(Button(this).apply {
+            text = "ENABLE FLOATING DIAGNOSTIC"
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                } else {
+                    startService(Intent(this@MainActivity, FloatingDiagnosticService::class.java))
+                }
+            }
+        })
         page.addView(space(18))
         page.addView(label("CLOUDFLARE DNS OVER HTTPS", 15f, white, true))
         page.addView(space(8))
