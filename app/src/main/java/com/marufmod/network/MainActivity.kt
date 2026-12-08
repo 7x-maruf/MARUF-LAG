@@ -174,6 +174,24 @@ class MainActivity : ComponentActivity() {
         vpnStatus.setTextColor(blue)
     }
 
+    private fun refreshVpnStatus() {
+        val running = getSharedPreferences("maruf_state", MODE_PRIVATE).getBoolean("vpn_on", false)
+        vpnStatus.text = if (running) "VPN ON · Traffic forwarding active" else "VPN OFF · Ready"
+        vpnStatus.setTextColor(if (running) green else muted)
+        vpnStartButton.isEnabled = !running
+        vpnStopButton.isEnabled = running
+        val floating = getSharedPreferences("maruf_state", MODE_PRIVATE).getBoolean("floating_on", false)
+        floatingButton.text = if (floating) "DISABLE FLOATING BUTTON" else "ENABLE FLOATING BUTTON"
+    }
+
+    override fun onStart() { super.onStart(); refreshVpnStatus() }
+    override fun onResume() { super.onResume(); if (::floatingButton.isInitialized) refreshVpnStatus() }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(vpnReceiver) }
+        super.onDestroy()
+    }
+
     private fun stopLocalVpn() {
         startService(Intent(this, LocalVpnService::class.java).setAction(LocalVpnService.ACTION_STOP))
         vpnStatus.text = "VPN OFF · Disconnected"
