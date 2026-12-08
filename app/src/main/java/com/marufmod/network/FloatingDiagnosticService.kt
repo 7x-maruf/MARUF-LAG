@@ -4,11 +4,13 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 import com.marufmod.network.net.NetworkDiagnostics
@@ -17,11 +19,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class FloatingDiagnosticService : Service() {
     private lateinit var windowManager: WindowManager
     private var bubble: TextView? = null
+    private lateinit var params: WindowManager.LayoutParams
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var running = false
@@ -36,17 +38,16 @@ class FloatingDiagnosticService : Service() {
     private fun showBubble() {
         if (bubble != null) return
         val view = TextView(this).apply {
-            text = "M"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(190, 25, 55))
+            text = "M"; textSize = 19f; setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            elevation = 12f
-            setPadding(18, 12, 18, 12)
-            setOnClickListener { runDiagnostic() }
-            setOnLongClickListener { stopSelf(); true }
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(73, 112, 238)); cornerRadius = 100f
+                setStroke(2, Color.rgb(150, 180, 255))
+            }
+            elevation = 14f; setPadding(18, 14, 18, 14)
         }
-        val params = WindowManager.LayoutParams(
+        params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
@@ -54,10 +55,39 @@ class FloatingDiagnosticService : Service() {
             else WindowManager.LayoutParams.TYPE_PHONE,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            x = 18
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = 24; y = 280 }
+
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        view.setOnTouchListener { v, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX; downY = event.rawY
+                    startX = params.x; startY = params.y; moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downX).toInt()
+                    val dy = (event.rawY - downY).toInt()
+                    if (kotlin.math.abs(dx) > 6 || kotlin.math.abs(dy) > 6) moved = true
+                    if (moved) {
+                        params.x = (startX + dx).coerceAtLeast(0)
+                        params.y = (startY + dy).coerceAtLeast(0)
+                        runCatching { windowManager.updateViewLayout(v, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) runDiagnostic()
+                    true
+                }
+                else -> true
+            }
         }
+        view.setOnLongClickListener { stopSelf(); true }
         bubble = view
         windowManager.addView(view, params)
     }
@@ -91,6 +121,5 @@ class FloatingDiagnosticService : Service() {
         bubble = null
         super.onDestroy()
     }
-
     override fun onBind(intent: Intent?): IBinder? = null
 }
