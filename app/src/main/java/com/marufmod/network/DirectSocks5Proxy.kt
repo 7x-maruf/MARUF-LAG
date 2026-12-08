@@ -72,45 +72,93 @@ class DirectSocks5Proxy(private val vpn: VpnService, private val port: Int = 108
     }
 
     private fun udpAssociate(client: Socket, input: DataInputStream, out: DataOutputStream) {
+        // SOCKS5 UDP relay: packets from tun2socks arrive from loopback with
+        // the SOCKS UDP header; replies arrive from remote destination hosts.
         val relay = DatagramSocket(InetSocketAddress("127.0.0.1", 0))
         try {
             if (!vpn.protect(relay)) throw IOException("Could not protect UDP socket")
-            val p = relay.localPort
-            out.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1, (p ushr 8).toByte(), p.toByte())); out.flush()
+            val relayPort = relay.localPort
+            out.write(
+                byteArrayOf(
+                    5, 0, 0, 1, 127, 0, 0, 1,
+                    (relayPort ushr 8).toByte(), relayPort.toByte()
+                )
+            )
+            out.flush()
             relay.soTimeout = 1000
             var engineAddress: InetAddress? = null
             var enginePort = -1
-            val packet = ByteArray(65507)
+            val packetBuffer = ByteArray(65507)
+
             while (alive.get() && !client.isClosed && client.isConnected) {
                 try {
-                    val dp = DatagramPacket(packet, packet.size)
-                    relay.receive(dp)
-                    val data = dp.data.copyOfRange(dp.offset, dp.offset + dp.length)
-                    if (data.size >= 10 && data[0] == 0.toByte() && data[1] == 0.toByte()) {
-                        val atyp = data[3].toInt() and 255
-                        var idx = 4
-                        val target = when (atyp) {
-                            1 -> InetAddress.getByAddress(data.copyOfRange(idx, idx + 4)).also { idx += 4 }
-                            3 -> { val n = data[idx++].toInt() and 255; InetAddress.getByName(String(data, idx, n, Charsets.UTF_8)).also { idx += n } }
-                            4 -> InetAddress.getByAddress(data.copyOfRange(idx, idx + 16)).also { idx += 16 }
+                    val packet = DatagramPacket(packetBuffer, packetBuffer.size)
+                    relay.receive(packet)
+                    val payload = packet.data.copyOfRange(packet.offset, packet.offset + packet.length)
+
+                    if (packet.address.isLoopbackAddress) {
+                        // Request from the local tun2socks engine.
+                        if (payload.size < 10 || payload[0] != 0.toByte() ||
+                            payload[1] != 0.toByte() || payload[2] != 0.toByte()) continue
+
+                        val atyp = payload[3].toInt() and 0xff
+                        var index = 4
+                        val destination = when (atyp) {
+                            1 -> {
+                                if (payload.size < index + 4 + 2) continue
+                                InetAddress.getByAddress(payload.copyOfRange(index, index + 4))
+                                    .also { index += 4 }
+                            }
+                            3 -> {
+                                if (payload.size <= index) continue
+                                val length = payload[index++].toInt() and 0xff
+                                if (payload.size < index + length + 2) continue
+                                InetAddress.getByName(String(payload, index, length, Charsets.UTF_8))
+                                    .also { index += length }
+                            }
+                            4 -> {
+                                if (payload.size < index + 16 + 2) continue
+                                InetAddress.getByAddress(payload.copyOfRange(index, index + 16))
+                                    .also { index += 16 }
+                            }
                             else -> continue
                         }
-                        val dpPort = ((data[idx].toInt() and 255) shl 8) or (data[idx + 1].toInt() and 255)
-                        engineAddress = dp.address
-                        enginePort = dp.port
-                        relay.send(DatagramPacket(data, idx + 2, data.size - idx - 2, target, dpPort))
+                        val destinationPort =
+                            ((payload[index].toInt() and 0xff) shl 8) or
+                                (payload[index + 1].toInt() and 0xff)
+
+                        engineAddress = packet.address
+                        enginePort = packet.port
+                        val bodyOffset = index + 2
+                        val bodyLength = payload.size - bodyOffset
+                        if (bodyLength > 0) {
+                            relay.send(
+                                DatagramPacket(
+                                    payload, bodyOffset, bodyLength,
+                                    destination, destinationPort
+                                )
+                            )
+                        }
                     } else {
-                        val src = dp.address.address
-                        val header = byteArrayOf(0, 0, 0, 1) + src + byteArrayOf((dp.port ushr 8).toByte(), dp.port.toByte())
-                        val response = header + data
-                        val ea = engineAddress ?: continue
-                        val replyPacket = DatagramPacket(response, response.size, ea, enginePort)
-                        relay.send(replyPacket)
+                        // Response from an Internet destination: wrap it in
+                        // the SOCKS5 UDP response header and return to engine.
+                        val targetEngine = engineAddress ?: continue
+                        if (enginePort <= 0) continue
+                        val sourceBytes = packet.address.address
+                        val atyp = if (sourceBytes.size == 16) 4 else 1
+                        val header = byteArrayOf(0, 0, 0, atyp.toByte()) +
+                            sourceBytes +
+                            byteArrayOf((packet.port ushr 8).toByte(), packet.port.toByte())
+                        val response = header + payload
+                        relay.send(DatagramPacket(response, response.size, targetEngine, enginePort))
                     }
-                } catch (_: SocketTimeoutException) { }
+                } catch (_: SocketTimeoutException) {
+                    // Periodically check whether the TCP association is still open.
+                }
             }
-        } catch (_: Exception) { }
-        finally { relay.close() }
+        } finally {
+            relay.close()
+        }
     }
 
     private fun copy(src: InputStream, dst: OutputStream) {
