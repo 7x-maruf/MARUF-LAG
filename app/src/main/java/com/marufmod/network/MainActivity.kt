@@ -1,6 +1,9 @@
 package com.marufmod.network
 
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -27,6 +30,19 @@ class MainActivity : ComponentActivity() {
     private lateinit var dns: TextView
     private lateinit var vpnStatus: TextView
     private lateinit var testButton: Button
+    private lateinit var vpnStartButton: Button
+    private lateinit var vpnStopButton: Button
+    private lateinit var floatingButton: Button
+    private val vpnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.getStringExtra(LocalVpnService.EXTRA_STATE)) {
+                LocalVpnService.STATE_ON -> { vpnStatus.text = "VPN ON · Traffic forwarding active"; vpnStatus.setTextColor(green) }
+                LocalVpnService.STATE_OFF -> { vpnStatus.text = "VPN OFF · Disconnected"; vpnStatus.setTextColor(muted) }
+                LocalVpnService.STATE_ERROR -> { vpnStatus.text = "VPN ERROR · " + (intent.getStringExtra(LocalVpnService.EXTRA_MESSAGE) ?: "Start failed"); vpnStatus.setTextColor(Color.RED) }
+                LocalVpnService.STATE_STARTING -> { vpnStatus.text = "VPN STARTING · Initializing engine"; vpnStatus.setTextColor(blue) }
+            }
+        }
+    }
     private val bg = Color.rgb(8, 13, 25)
     private val panel = Color.rgb(18, 27, 45)
     private val panel2 = Color.rgb(23, 35, 56)
@@ -102,9 +118,9 @@ class MainActivity : ComponentActivity() {
         overlayCard.addView(label("Floating diagnostic", 16f, white, true, Gravity.START))
         overlayCard.addView(space(4))
         overlayCard.addView(label("Drag the floating shortcut anywhere. Tap it to run a quick test.", 12f, muted, false, Gravity.START))
-        val overlayButton = actionButton("ENABLE FLOATING BUTTON", Color.rgb(34, 157, 122))
-        overlayButton.setOnClickListener { enableFloatingButton() }
-        overlayCard.addView(space(14)); overlayCard.addView(overlayButton)
+        floatingButton = actionButton("ENABLE FLOATING BUTTON", Color.rgb(34, 157, 122))
+        floatingButton.setOnClickListener { toggleFloatingButton() }
+        overlayCard.addView(space(14)); overlayCard.addView(floatingButton)
         page.addView(overlayCard)
         page.addView(space(18))
 
@@ -116,12 +132,12 @@ class MainActivity : ComponentActivity() {
         vpnCard.addView(label("Routes device traffic through MARUF's local TUN engine and a protected direct Internet connection. No remote VPN server or IP masking.", 12f, muted, false, Gravity.START))
         vpnStatus = label("VPN OFF · Ready", 12f, muted, true, Gravity.START)
         vpnCard.addView(space(10)); vpnCard.addView(vpnStatus)
-        val vpnStart = actionButton("CONNECT LOCAL VPN", Color.rgb(34, 157, 122))
-        vpnStart.setOnClickListener { requestLocalVpn() }
-        val vpnStop = actionButton("DISCONNECT VPN", Color.rgb(173, 72, 82))
-        vpnStop.setOnClickListener { stopLocalVpn() }
-        vpnCard.addView(space(12)); vpnCard.addView(vpnStart)
-        vpnCard.addView(space(8)); vpnCard.addView(vpnStop)
+        vpnStartButton = actionButton("CONNECT LOCAL VPN", Color.rgb(34, 157, 122))
+        vpnStartButton.setOnClickListener { requestLocalVpn() }
+        vpnStopButton = actionButton("DISCONNECT VPN", Color.rgb(173, 72, 82))
+        vpnStopButton.setOnClickListener { stopLocalVpn() }
+        vpnCard.addView(space(12)); vpnCard.addView(vpnStartButton)
+        vpnCard.addView(space(8)); vpnCard.addView(vpnStopButton)
         page.addView(vpnCard)
         page.addView(space(18))
 
@@ -140,6 +156,9 @@ class MainActivity : ComponentActivity() {
         page.addView(space(5))
         page.addView(label("Diagnostics only · No packet blocking · No game traffic modification", 11f, muted, false, Gravity.START))
         setContentView(scroll)
+        val filter = android.content.IntentFilter(LocalVpnService.ACTION_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(vpnReceiver, filter, Context.RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(vpnReceiver, filter)
+        refreshVpnStatus()
     }
 
     private fun requestLocalVpn() {
