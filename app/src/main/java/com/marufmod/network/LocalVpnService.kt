@@ -21,7 +21,7 @@ class LocalVpnService : VpnService() {
     @Volatile private var tunnelStarted = false
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) { stopTunnel(); return START_NOT_STICKY }
+        if (intent?.action == ACTION_STOP) { stopTunnel(); sendState(STATE_OFF); return START_NOT_STICKY }
         if (tunnelStarted) return START_STICKY
         startNotification()
         startTunnel()
@@ -99,7 +99,7 @@ misc:
     private fun stopTunnel() {
         if (stopping.getAndSet(true) && !tunnelStarted && tun == null) return
         runCatching { if (TProxyService.TProxyIsRunning()) TProxyService.TProxyStopService() }
-        tunnelStarted = false
+        tunnelStarted = false\n        getSharedPreferences("maruf_state", MODE_PRIVATE).edit().putBoolean("vpn_on", false).apply()
         proxy?.stop(); proxy = null
         runCatching { getSystemService(ConnectivityManager::class.java).bindProcessToNetwork(null) }
         runCatching { tun?.close() }; tun = null
@@ -107,12 +107,12 @@ misc:
         stopSelf()
     }
 
-    override fun onRevoke() { stopTunnel(); super.onRevoke() }
+    private fun sendState(state: String, message: String? = null) {\n        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATE, state).putExtra(EXTRA_MESSAGE, message))\n    }\n\n    override fun onRevoke() { stopTunnel(); sendState(STATE_OFF); super.onRevoke() }
     override fun onDestroy() { stopTunnel(); super.onDestroy() }
     override fun onBind(intent: Intent?) = super.onBind(intent)
 
     companion object {
         const val ACTION_START = "com.marufmod.network.VPN_START"
-        const val ACTION_STOP = "com.marufmod.network.VPN_STOP"
+        const val ACTION_STOP = "com.marufmod.network.VPN_STOP"\n        const val ACTION_STATUS = "com.marufmod.network.VPN_STATUS"\n        const val EXTRA_STATE = "state"\n        const val EXTRA_MESSAGE = "message"\n        const val STATE_STARTING = "starting"\n        const val STATE_ON = "on"\n        const val STATE_OFF = "off"\n        const val STATE_ERROR = "error"
     }
 }
