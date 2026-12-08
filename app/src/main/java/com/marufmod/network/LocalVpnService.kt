@@ -73,8 +73,8 @@ class LocalVpnService : VpnService() {
                 cfg.writeText("""
 tunnel:
   mtu: 1500
-  ipv4: 198.18.0.2
-  ipv6: 'fc00::2'
+  ipv4: 198.18.0.1
+  ipv6: 'fc00::1'
   icmp: 'reply'
 socks5:
   address: 127.0.0.1
