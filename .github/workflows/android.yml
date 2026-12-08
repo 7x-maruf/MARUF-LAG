@@ -25,7 +25,7 @@ jobs:
       - name: Build Hev tun2socks native engine
         run: |
           git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel.git
-          "$ANDROID_HOME/ndk/27.2.12479018/ndk-build" -C hev-socks5-tunnel NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk APP_ABI="armeabi-v7a,arm64-v8a" APP_PLATFORM=android-23
+          "$ANDROID_HOME/ndk/27.2.12479018/ndk-build" -C hev-socks5-tunnel NDK_PROJECT_PATH=. APP_BUILD_SCRIPT=Android.mk NDK_APPLICATION_MK=Application.mk APP_ABI="armeabi-v7a arm64-v8a" APP_PLATFORM=android-23
           mkdir -p app/src/main/jniLibs/armeabi-v7a app/src/main/jniLibs/arm64-v8a
           cp hev-socks5-tunnel/libs/armeabi-v7a/libhev-socks5-tunnel.so app/src/main/jniLibs/armeabi-v7a/
           cp hev-socks5-tunnel/libs/arm64-v8a/libhev-socks5-tunnel.so app/src/main/jniLibs/arm64-v8a/
