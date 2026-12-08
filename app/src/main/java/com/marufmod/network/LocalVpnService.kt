@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import java.io.File
+import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import hev.htproxy.TProxyService
 
@@ -65,7 +66,10 @@ class LocalVpnService : VpnService() {
                     .addRoute("::", 0)
                 if (Build.VERSION.SDK_INT >= 33) {
                     listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10")
-                        .forEach { builder.excludeRoute(android.net.IpPrefix(it)) }
+                        .forEach {
+                            val parts = it.split("/")
+                            builder.excludeRoute(android.net.IpPrefix(InetAddress.getByName(parts[0]), parts[1].toInt()))
+                        }
                 }
                 tun = builder.establish() ?: throw IllegalStateException("VPN permission was not granted")
                 proxy = DirectSocks5Proxy(this).also { it.start() }
