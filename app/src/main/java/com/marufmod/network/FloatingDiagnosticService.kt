@@ -114,7 +114,13 @@ class FloatingDiagnosticService : Service() {
         tick()
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        getSharedPreferences("maruf_state", MODE_PRIVATE).edit().putBoolean("floating_on", true).apply()
+        return START_NOT_STICKY
+    }
+
     override fun onDestroy() {
+        getSharedPreferences("maruf_state", MODE_PRIVATE).edit().putBoolean("floating_on", false).apply()
         handler.removeCallbacksAndMessages(null)
         scope.cancel()
         bubble?.let { runCatching { windowManager.removeView(it) } }
