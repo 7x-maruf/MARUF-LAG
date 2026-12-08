@@ -56,6 +56,7 @@ class DirectSocks5Proxy(private val vpn: VpnService, private val port: Int = 108
     }
 
     private fun connectTcp(client: Socket, input: DataInputStream, out: DataOutputStream, host: String, port: Int) {
+        client.soTimeout = 0
         val upstream = Socket()
         try {
             if (!vpn.protect(upstream)) throw IOException("Could not protect upstream socket")
